@@ -33,7 +33,7 @@ All clips are real people talking, **with the audio removed**; the model sees on
 3. **Speed:** moving the model to the Mac GPU cut compute from 1.38 s to 0.41 s per second of video with identical output. A 3-4 s phrase returns in about 1.5-3 s.
 4. Upstream also crashes on current PyTorch/MediaPipe and picks the wrong face when two are visible; fixed.
 5. **Conversation mode:** the 4B local model answers clear lip-read questions well ("What's the secret to getting the people you work with to change?" got a sensible answer), but on a garbled phrase it sometimes asks you to clarify instead of guessing. Gemma 3 4B was chattier but made up facts (a weather report), so Qwen stays the default.
-6. An independent QA agent recomputed every number here from the per-clip results and ran the app end to end: PASS. Its warnings for real-webcam use (hang on a failed model load, typing hallucinations when the face is lost, Ctrl-C cleanup, long holds, etc.) are fixed and covered by 25 tests. Two minor ones are left: file mode capitalizes each 5 s piece, and a very long file is loaded into memory at once (use `--start/--end`).
+6. An independent QA agent recomputed every number here from the per-clip results and ran the app end to end: PASS. A separate code review of the chat mode found one real security bug (a peer message could act as an option to the speech command); fixed, re-reviewed and approved. Its warnings for real-webcam use (hang on a failed model load, typing hallucinations when the face is lost, Ctrl-C cleanup, long holds, etc.) are fixed and covered by 29 tests. Two minor ones are left: file mode capitalizes each 5 s piece, and a very long file is loaded into memory at once (use `--start/--end`).
 
 ## Next steps
 
