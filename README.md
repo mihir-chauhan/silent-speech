@@ -9,7 +9,9 @@ Everything runs locally on the Mac (Apple Silicon GPU). Nothing is uploaded.
 
 Demo (84 s): `demo/silentspeech_demo.mp4`. It shows the push-to-talk app on a muted talk video,
 the reel itself read as a file, the conversation mode, then the measured numbers below.
-`demo/silent_conversation_demo.mp4` is just the conversation part (28 s).
+`demo/silent_conversation_demo.mp4` is just the conversation part (28 s). The videos are not in the
+git repo because they contain third-party footage (a TED talk and the reel); `demo/make_demo.py` rebuilds
+them from the app's own recordings.
 
 ## Quick start
 
