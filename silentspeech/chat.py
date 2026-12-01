@@ -11,9 +11,11 @@ Push-to-talk works exactly like `live`. Nothing is typed into other apps in this
 from __future__ import annotations
 
 import json
+import queue
 import socket
 import socketserver
 import subprocess
+import sys
 import threading
 import time
 import textwrap
@@ -24,6 +26,10 @@ import numpy as np
 from silentspeech.app import Live, draw_overlay
 
 MAX_MSG = 500
+MAX_HISTORY = 300       # messages kept for the panel
+MAX_PEERS = 4           # simultaneous peer connections
+MAX_PER_CONNECTION = 200
+SPEAK_QUEUE = 5         # pending things to say; extra ones are dropped, never piled up
 SYSTEM = ("You are chatting with someone who mouths words silently at a webcam. Their messages come "
           "from a lip-reading model, so some words may be wrong (lip shapes that look alike: p/b/m, "
           "f/v, t/d/n, and short words get dropped). Always answer your best guess of what they meant, "
@@ -59,6 +65,13 @@ class Chat(Live):
         self.msg_lock = threading.Lock()
         self.panel_cache = (None, None)
         self.server = None
+        self.speech: queue.Queue = queue.Queue(maxsize=SPEAK_QUEUE)
+        if args.peer:
+            host, _, port = args.peer.rpartition(":")
+            if not host or not port.isdigit():
+                sys.exit(f"--peer must look like host:port, got {args.peer!r}")
+        if args.speak:
+            threading.Thread(target=self.speaker, daemon=True).start()
         if args.listen:
             self.server = start_listener(args.listen, self.receive)
             self.add("system", f"listening for a peer on port {args.listen}")
@@ -68,6 +81,7 @@ class Chat(Live):
         text = ascii_text(text)
         with self.msg_lock:
             self.msgs.append((who, text))
+            del self.msgs[:-MAX_HISTORY]
         print(f"[chat] {who}: {text}", flush=True)
 
     def ready_status(self) -> str:
@@ -109,9 +123,30 @@ class Chat(Live):
 
     def say(self, text: str):
         if self.args.speak:
-            subprocess.Popen(["say", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                self.speech.put_nowait(text)
+            except queue.Full:
+                pass  # flooded: drop rather than queue up minutes of speech
+
+    def speaker(self):
+        """One `say` at a time. The text goes in on stdin, never as an argument, so text from a
+        peer can't be read as a `say` option (e.g. -o FILE or -f FILE)."""
+        while True:
+            text = self.speech.get()
+            if text is None:
+                return
+            try:
+                subprocess.run(["say"], input=text.encode(), stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=60)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                print(f"[chat] say failed: {e.__class__.__name__}", flush=True)
 
     def close(self):
+        if self.args.speak:
+            try:
+                self.speech.put_nowait(None)
+            except queue.Full:
+                pass
         if self.server:
             self.server.shutdown()
             self.server.server_close()
@@ -168,16 +203,31 @@ def send(peer: str, name: str, text: str):
         s.sendall((json.dumps({"from": name, "text": text[:MAX_MSG]}) + "\n").encode())
 
 
+class _Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
 def start_listener(port: int, on_message, host: str = "0.0.0.0"):
+    slots = threading.BoundedSemaphore(MAX_PEERS)
+
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):
-            self.connection.settimeout(5)
-            while True:
-                raw = self.rfile.readline(16384)  # bounded read; longer lines are dropped
-                if not raw:
-                    return
-                if not raw.endswith(b"\n"):
-                    continue
+            if not slots.acquire(blocking=False):
+                return  # too many open connections: close this one
+            try:
+                self.connection.settimeout(5)
+                self.read_messages()
+            except OSError:
+                pass  # timeout or reset: just drop the connection
+            finally:
+                slots.release()
+
+        def read_messages(self):
+            for _ in range(MAX_PER_CONNECTION):
+                raw = self.rfile.readline(16384)  # bounded read
+                if not raw or not raw.endswith(b"\n"):
+                    return  # closed, or an over-long line: drop the connection
                 try:
                     msg = json.loads(raw.decode("utf-8", "replace"))
                     who = " ".join(str(msg.get("from", "peer")).split())[:24] or "peer"
@@ -189,8 +239,6 @@ def start_listener(port: int, on_message, host: str = "0.0.0.0"):
                 if text:
                     on_message(who, text)
 
-    socketserver.ThreadingTCPServer.allow_reuse_address = True
-    server = socketserver.ThreadingTCPServer((host, port), Handler)
-    server.daemon_threads = True
+    server = _Server((host, port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

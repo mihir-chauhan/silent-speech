@@ -62,7 +62,9 @@ Two people, two Macs on the same Wi-Fi, a conversation across the room:
 Each mouthed message is lip-read locally and appears on the other screen (and in the other person's
 headphones with `--speak`). Keep the assistant on as well if you want both. Chat mode never types into
 other apps. The peer link is plain unencrypted TCP on your local network, meant for a demo: anyone who can
-reach the port can post a message to your screen (text only, 500 characters max, nothing is executed).
+reach the port can post a message to your screen. Messages are text only (500 characters max), at most
+4 peer connections are accepted at once, and spoken text goes to `say` on stdin (never as an argument), so
+a message can't act as a command or option.
 
 About the assistant: Qwen3-4B is small. It answers clear questions well. On a garbled phrase it sometimes
 second-guesses ("you might mean...") instead of answering. Gemma 3 4B was more fluent but invented facts

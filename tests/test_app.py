@@ -193,3 +193,17 @@ def test_model_load_failure_exits_instead_of_hanging(monkeypatch, tmp_path):
 def test_bad_script_is_a_clean_error():
     with pytest.raises(SystemExit):
         app.parse_script("abc,5-")
+
+
+def test_long_recording_is_decoded_in_pieces():
+    args = SimpleNamespace(type=False, key="right_option", llm=None)
+    live = app.Live(args)
+    rng = np.random.default_rng(1)
+    crops = rng.integers(0, 255, (400, 8, 8)).astype(np.uint8)  # 16 s at 25 fps
+    decoded = []
+    live.reader = SimpleNamespace(
+        mouth_crops=lambda frames, fps: (crops, 400, 400),
+        decode_crops=lambda c: decoded.append(len(c)) or f"PIECE{len(decoded)}")
+    res = live.transcribe(np.zeros((480, 4, 4, 3), np.uint8), 30.0)
+    assert len(decoded) >= 3 and sum(decoded) == 400
+    assert res.text.startswith("PIECE1 PIECE2") and res.face_ratio == 1.0

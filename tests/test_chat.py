@@ -106,3 +106,52 @@ def test_render_adds_panel():
 
 def test_ascii_text_for_opencv():
     assert chat.ascii_text("listening first—then “act” café \U0001F600") == 'listening first, then "act" cafe '
+
+
+def test_say_gets_peer_text_on_stdin_never_as_an_option(monkeypatch):
+    import subprocess
+    import threading
+    calls, gate = [], threading.Event()
+
+    def fake_run(argv, input=None, **kw):
+        calls.append((argv, input))
+        gate.wait(2)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    c = chat.Chat(args(speak=True))
+    try:
+        c.receive("peer", "--input-file=/Users/me/.ssh/id_ed25519")
+        assert wait_for(lambda: calls)
+        assert calls[0] == (["say"], b"--input-file=/Users/me/.ssh/id_ed25519")
+        for i in range(50):  # a flood while `say` is busy: bounded queue, no pile of processes
+            c.say(f"msg {i}")
+        assert c.speech.qsize() <= chat.SPEAK_QUEUE
+    finally:
+        gate.set()
+        c.close()
+
+
+def test_connection_cap_and_history_trim():
+    port = free_port()
+    c = chat.Chat(args(listen=port))
+    socks = []
+    try:
+        for _ in range(chat.MAX_PEERS):
+            socks.append(socket.create_connection(("127.0.0.1", port)))
+        time.sleep(0.2)
+        extra = socket.create_connection(("127.0.0.1", port))
+        extra.settimeout(2)
+        assert extra.recv(10) == b""  # closed straight away
+        extra.close()
+        for i in range(chat.MAX_HISTORY + 50):
+            c.add("ai", f"m{i}")
+        assert len(c.msgs) == chat.MAX_HISTORY and c.msgs[-1] == ("ai", f"m{chat.MAX_HISTORY + 49}")
+    finally:
+        for s in socks:
+            s.close()
+        c.close()
+
+
+def test_bad_peer_value_is_rejected_at_start():
+    import pytest
+    with pytest.raises(SystemExit):
+        chat.Chat(args(peer="no-port-here"))

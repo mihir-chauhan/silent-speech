@@ -24,7 +24,7 @@ from silentspeech import cleanup
 from silentspeech.engine import LipReader, read_video, resample, limit_size, MODEL_FPS
 
 MIN_SECONDS = 1.0     # shorter holds are almost always accidental key taps
-MAX_SECONDS = 30.0    # a forgotten --toggle stops itself here (frames are ~1 MB each)
+MAX_SECONDS = 30.0    # a forgotten --toggle stops itself here (a 640x480 frame is ~0.9 MB)
 LONG_SECONDS = 8.0    # longer recordings are decoded in ~5 s pieces, like file mode
 MIN_FACE_RATIO = 0.6  # below this the model mostly hallucinates: show it, don't type it
 
@@ -163,12 +163,17 @@ class Live:
                     self.status = "too short - hold the key while you mouth"
 
     def add_frame(self, rgb: np.ndarray):
+        if max(rgb.shape[:2]) > 960:  # e.g. a 1080p camera: keep memory per frame bounded
+            scale = 960 / max(rgb.shape[:2])
+            rgb = cv2.resize(rgb, (int(rgb.shape[1] * scale), int(rgb.shape[0] * scale)),
+                             interpolation=cv2.INTER_AREA)
         with self.lock:
             if not self.recording:
                 return
             self.frames.append(rgb)
             n = len(self.frames)
-        if n >= MAX_SECONDS * (self.file_fps or 30):
+        secs = n / self.file_fps if self.file_fps else time.time() - self.t_start
+        if secs >= MAX_SECONDS:
             self.set_recording(False)
 
     def worker(self):
@@ -255,7 +260,11 @@ class Live:
             cap.set(cv2.CAP_PROP_FPS, 30)
         threading.Thread(target=self.worker, daemon=True).start()
         if a.camera:  # a file stands in for the camera: start "filming" once the model is ready
-            self.ready.wait()
+            try:
+                self.ready.wait()
+            except KeyboardInterrupt:
+                cap.release()
+                sys.exit(1)
             if self.load_error:
                 sys.exit(f"model failed to load: {self.load_error}")
         ptt = None
