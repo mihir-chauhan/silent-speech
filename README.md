@@ -1,13 +1,15 @@
 # silentspeech: Wispr Flow, but silent
 
 Hold a key, mouth words at your webcam without making a sound, let go. The app reads your lips
-and types the text into whatever app has focus. It also lip-reads a video file of someone else
-(the "point a camera at someone" part of the reel).
+and types the text into whatever app has focus. A **silent conversation** mode answers you on screen
+(local AI) or links two Macs so two people can talk across a room without a sound. It also lip-reads
+a video file of someone else (the "point a camera at someone" part of the reel).
 
 Everything runs locally on the Mac (Apple Silicon GPU). Nothing is uploaded.
 
-Demo (55 s): `demo/silentspeech_demo.mp4`. It shows the push-to-talk app on a muted talk video,
-then the reel itself read as a file, then the measured numbers below.
+Demo (84 s): `demo/silentspeech_demo.mp4`. It shows the push-to-talk app on a muted talk video,
+the reel itself read as a file, the conversation mode, then the measured numbers below.
+`demo/silent_conversation_demo.mp4` is just the conversation part (28 s).
 
 ## Quick start
 
@@ -38,6 +40,32 @@ Tips that matter for accuracy (see the numbers below):
 The window shows REC while you hold the key, "reading lips..." while it decodes, then the text.
 The terminal prints the raw model output and the decode time for every phrase.
 
+### Silent conversation
+
+```bash
+brew install ollama && ollama serve &         # once: local LLM server
+ollama pull qwen3:4b-instruct                 # once: 2.5 GB
+./silent chat                                 # mouth a message, the AI replies in the side panel
+./silent chat --speak                         # replies are also read aloud (put headphones on)
+```
+
+Two people, two Macs on the same Wi-Fi, a conversation across the room:
+
+```bash
+# Mac A (192.168.1.10)                         # Mac B (192.168.1.20)
+./silent chat --assistant none \               ./silent chat --assistant none \
+   --listen 7777 --peer 192.168.1.20:7777         --listen 7777 --peer 192.168.1.10:7777 --speak
+```
+
+Each mouthed message is lip-read locally and appears on the other screen (and in the other person's
+headphones with `--speak`). Keep the assistant on as well if you want both. Chat mode never types into
+other apps. The peer link is plain unencrypted TCP on your local network, meant for a demo: anyone who can
+reach the port can post a message to your screen (text only, 500 characters max, nothing is executed).
+
+About the assistant: Qwen3-4B is small. It answers clear questions well. On a garbled phrase it sometimes
+second-guesses ("you might mean...") instead of answering. Gemma 3 4B was more fluent but invented facts
+(it gave a weather report it can't know), so it isn't the default. Any Ollama model works via `--assistant`.
+
 ### Reading someone else's lips from a video
 
 ```bash
@@ -45,8 +73,16 @@ The terminal prints the raw model output and the decode time for every phrase.
 ./silent file talk.mp4 --start 48 --end 66 --srt out.srt --out subtitled.mp4
 ```
 
-Long videos are cut into ~5 s pieces at the moment the mouth is stillest. `--out` writes a silent video
-with the transcript and the mouth crop the model sees.
+Long videos are cut into ~5 s pieces at the moment the mouth is stillest (live mode does the same for
+holds over 8 s). `--out` writes a silent video with the transcript and the mouth crop the model sees
+(needs `brew install ffmpeg` for H.264).
+
+### Safety rails
+
+- If the face was visible in under 60% of the recorded frames, the text is shown but **not typed**
+  (that's when the model hallucinates confidently).
+- Typed text never contains Return or Tab. A forgotten `--toggle` recording stops itself after 30 s.
+- If the model can't load (missing or partial download), the app says so and exits instead of hanging.
 
 ## How it works
 
@@ -88,7 +124,7 @@ Talks were split before any tuning: 2 dev talks (all tuning) and 3 test talks (s
 | Dev: 2 studio close-up talks (webcam-like) | 24 / 229 | **17.5%** (10.3 to 26.6%) |
 | **Locked test: 3 stage talks, scored once** | 36 / 323 | **37.8%** (26.3 to 51.1%) |
 | ...per test talk | 12 each | 17.3%, 40.8%, 54.7% |
-| The reel, 48-66 s, file mode (handheld phone) | 50 words | 62% (one 5 s piece with the face half lost was pure hallucination) |
+| The reel, 48-66 s, file mode (handheld phone) | 50 words | 62% (one 5 s piece with the face half lost was pure hallucination; `eval/score_reel.py`) |
 
 - Accuracy depends mostly on how big and frontal the mouth is. Across all 60 clips: faces under
   100 px wide 54.8% WER, 100-120 px 23.7%, over 120 px 19.8%. A laptop webcam at arm's length is in the
@@ -98,6 +134,9 @@ Talks were split before any tuning: 2 dev talks (all tuning) and 3 test talks (s
 - **Not measured: real silent mouthing.** Every clip here is someone speaking out loud with the audio
   removed. Silent mouthing usually moves the lips less than speaking, so expect it to be worse until it
   is measured. The next step is to record 20 of your own mouthed sentences and score them the same way.
+
+An independent QA pass recomputed every number in this section from the per-clip result files in
+`eval/results/` and reproduced them, and confirmed the test clips carry no audio track.
 
 Settings tried on dev (one change at a time, kept only if it did not get worse):
 
@@ -122,7 +161,8 @@ in 1.5-3 s after you release the key.
 uv pip install --python .venv/bin/python -r requirements-eval.txt
 # downloads the 5 talks into work/ted first (see eval/build_testset.py for the ids)
 .venv/bin/python eval/build_testset.py                     # Whisper + face checks -> work/testset
-.venv/bin/python eval/run_eval.py --split dev --tag mytry  # WER + CI + speed, appends eval/results/summary.jsonl
+.venv/bin/python eval/run_eval.py --split dev --tag mytry  # WER + CI + speed (beam 10 = shipped), appends eval/results/summary.jsonl
+.venv/bin/python eval/score_reel.py                         # the reel number
 .venv/bin/python -m pytest -q tests
 ```
 

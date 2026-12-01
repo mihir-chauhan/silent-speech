@@ -66,7 +66,7 @@ def score(rows, n_boot=2000, seed=0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="dev", choices=["dev", "test", "reel"])
-    ap.add_argument("--beam", type=int, default=40)
+    ap.add_argument("--beam", type=int, default=10)  # shipped setting (Chaplin used 40)
     ap.add_argument("--lm-weight", type=float, default=0.3)
     ap.add_argument("--ctc-weight", type=float, default=0.1)
     ap.add_argument("--penalty", type=float, default=0.0)
