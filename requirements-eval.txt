@@ -1,0 +1,4 @@
+-r requirements.txt
+jiwer==4.0.0
+mlx-whisper==0.4.3          # reference transcripts for the test set (audio only, never shown to the model)
+pytest
