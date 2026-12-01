@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+chaplin/benchmarks/
+work/
+*.log
+.DS_Store

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Launcher: ./silent live   |   ./silent file video.mp4 --out subtitled.mp4
+cd "$(dirname "$0")"
+[ -x .venv/bin/python ] || ./setup.sh
+export PYTHONPATH="$PWD" GLOG_minloglevel=2 TF_CPP_MIN_LOG_LEVEL=3 PYTHONWARNINGS=ignore
+exec .venv/bin/python -m silentspeech.app "$@"
