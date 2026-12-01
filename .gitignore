@@ -5,3 +5,4 @@ chaplin/benchmarks/
 work/
 *.log
 .DS_Store
+.claude/
