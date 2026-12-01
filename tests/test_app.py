@@ -14,7 +14,7 @@ from silentspeech import app  # noqa: E402
 
 
 def test_basic_cleanup():
-    assert cleanup.basic("WHAT'S THE WEATHER TODAY") == "What's the weather today."
+    assert cleanup.basic("IT'S SUNNY TODAY") == "It's sunny today."
     assert cleanup.basic("WHAT TIME IS IT") == "What time is it?"
     assert cleanup.basic("I THINK I'M FINE") == "I think I'm fine."
     assert cleanup.basic("   ") == ""
@@ -126,7 +126,8 @@ def test_worker_counts_pending_until_decode_finishes():
     class FakeReader:
         def transcribe_frames(self, frames, fps):
             assert not live.idle()  # still busy while decoding
-            return SimpleNamespace(text="HELLO THERE", seconds=0.1, frames=len(frames), face_frames=len(frames))
+            return SimpleNamespace(text="HELLO THERE", seconds=0.1, frames=len(frames), face_frames=len(frames),
+                                   face_ratio=1.0)
     live.reader = FakeReader()
     live.ready.set()
     for _ in range(2):
@@ -142,3 +143,53 @@ def test_worker_counts_pending_until_decode_finishes():
         finally:
             live.pending -= 1
     assert live.idle() and live.text == "Hello there." and len(live.history) == 2
+
+
+def test_question_words_get_question_marks():
+    assert cleanup.basic("WHAT'S THE SECRET TO CHANGE") == "What's the secret to change?"
+    assert cleanup.basic("SHOULD WE GO") == "Should we go?"
+
+
+def test_commands_are_not_questions():
+    assert cleanup.basic("DO NOT SEND THAT") == "Do not send that."
+    assert cleanup.basic("CAN YOU HEAR ME") == "Can you hear me?"
+
+
+def test_typist_never_sends_newlines():
+    t = app.Typist(False)
+    typed = []
+    t.enabled, t.ctrl = True, SimpleNamespace(type=typed.append)
+    t.type("line one\nline two\t")
+    assert typed == ["line one line two "]
+
+
+def test_low_face_ratio_is_shown_not_typed():
+    args = SimpleNamespace(type=False, key="right_option", llm=None)
+    live = app.Live(args)
+    typed = []
+    live.typist = SimpleNamespace(type=typed.append)
+    live.reader = SimpleNamespace(transcribe_frames=lambda f, fps: SimpleNamespace(
+        text="IT'S GOING TO BE A LOT OF FUN", seconds=0.1, frames=50, face_frames=20, face_ratio=0.4))
+    live.handle(np.zeros((50, 4, 4, 3), np.uint8), 25.0)
+    assert typed == [] and "not used" in live.text
+
+
+def test_model_load_failure_exits_instead_of_hanging(monkeypatch, tmp_path):
+    import cv2
+    clip = str(tmp_path / "black.mp4")
+    vw = cv2.VideoWriter(clip, cv2.VideoWriter_fourcc(*"mp4v"), 25, (64, 48))
+    for _ in range(10):
+        vw.write(np.zeros((48, 64, 3), np.uint8))
+    vw.release()
+
+    def boom(*a, **k):
+        raise FileNotFoundError("missing weights")
+    monkeypatch.setattr(app, "LipReader", boom)
+    with pytest.raises(SystemExit) as e:
+        app.main(["live", "--camera", clip, "--script", "0-0.2", "--no-preview", "--no-type"])
+    assert "missing weights" in str(e.value)
+
+
+def test_bad_script_is_a_clean_error():
+    with pytest.raises(SystemExit):
+        app.parse_script("abc,5-")

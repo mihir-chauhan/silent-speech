@@ -16,8 +16,13 @@ def basic(raw: str) -> str:
     text = _I_WORDS.sub(lambda m: "I" + (m.group(1) or ""), text)
     text = text[0].upper() + text[1:]
     if text[-1] not in ".?!":
-        q = text.split(" ", 1)[0].lower() in {"what", "where", "when", "why", "who", "how", "is",
-                                              "are", "do", "does", "can", "could", "would", "will"}
+        words = text.lower().split()
+        wh = {"what", "what's", "where", "where's", "when", "why", "who", "who's", "how", "how's", "which"}
+        aux = {"is", "isn't", "are", "aren't", "am", "was", "were", "do", "does", "did", "don't", "can",
+               "can't", "could", "would", "will", "should", "shall", "have", "has"}
+        subj = {"you", "i", "we", "they", "he", "she", "it", "there", "this", "that", "the", "your", "my"}
+        # "do you ..." is a question, "do not send that" is not
+        q = words[0] in wh or (words[0] in aux and len(words) > 1 and words[1] in subj)
         text += "?" if q else "."
     return text
 

@@ -1,0 +1,35 @@
+{
+ "window": [
+  48.2,
+  66.5
+ ],
+ "ref": "some headphones that can read your inner words so you could basically have a conversation with someone across your room with the head with the same headphones that they're wearing so if you have headphones and i'm like hey robert how what are you doing right but i'm like mouthing",
+ "hyp": "it's going to be a lot of fun and it's going to be a lot of fun so you can basically have a conversation with someone across the room with it with a like they're wearing and so if you have headphones and i'm like hey robert what are you doing right",
+ "words": 50,
+ "wer": 0.62,
+ "sub": 13,
+ "dele": 8,
+ "ins": 10,
+ "pieces": [
+  {
+   "start": 48.2,
+   "end": 53.6,
+   "raw": "IT'S GOING TO BE A LOT OF FUN AND IT'S GOING TO BE A LOT OF FUN"
+  },
+  {
+   "start": 53.6,
+   "end": 58.96,
+   "raw": "SO YOU CAN BASICALLY HAVE A CONVERSATION WITH SOMEONE ACROSS THE ROOM WITH IT WITH A"
+  },
+  {
+   "start": 58.96,
+   "end": 63.12,
+   "raw": "LIKE THEY'RE WEARING AND SO IF YOU HAVE HEADPHONES AND I'M LIKE"
+  },
+  {
+   "start": 63.12,
+   "end": 66.52,
+   "raw": "HEY ROBERT WHAT ARE YOU DOING RIGHT"
+  }
+ ]
+}

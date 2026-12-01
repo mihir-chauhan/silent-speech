@@ -117,15 +117,43 @@ def reel_part():
     return frames
 
 
+def chat_part():
+    """./silent chat recording: crop the empty studio background so the chat panel stays readable."""
+    holds = [(0.3, "Why do some asks succeed when other asks fail?"),
+             (5.4, "What's the secret to getting the people you work with to change?")]
+    frames = []
+    for i, f in enumerate(read(os.path.join(ROOT, "work", "chat_demo_A.mp4"))):
+        t = i / FPS
+        said = None
+        for s, txt in holds:
+            if s <= t:
+                said = txt
+        cam_w = f.shape[1] - int(f.shape[0] * 0.95) if f.shape[1] > 1000 else f.shape[1]
+        x0 = max(0, (cam_w - 540) // 2)
+        cropped = np.hstack([f[:, x0:x0 + 540], f[:, cam_w:]])
+        canvas = np.full((H, W, 3), 18, np.uint8)
+        scale = min(W / cropped.shape[1], H / cropped.shape[0])
+        small = cv2.resize(cropped, (int(cropped.shape[1] * scale), int(cropped.shape[0] * scale)))
+        canvas[:small.shape[0], :small.shape[1]] = small
+        frames.append(banner(canvas, "3) silent conversation: ./silent chat", said))
+    return frames
+
+
 def main():
     res = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
     frames = card([("Silent speech", 54, (255, 255, 255), True),
-                   ("Hold a key, mouth words with no sound, it types them.", 28, (220, 220, 220), False),
+                   ("Hold a key, mouth words with no sound: it types them, or answers you.", 28, (220, 220, 220), False),
                    ("Lip-reading model: Auto-AVSR (LRS3) via Chaplin, running locally on the Mac. "
                     "The audio in every clip is muted: the model only sees the mouth.", 22, (170, 170, 170), False)],
                   4)
     frames += live_part()
     frames += reel_part()
+    frames += card([("Silent conversation mode", 44, (255, 255, 255), True),
+                    ("Mouth a message, a local AI (Qwen3 4B in Ollama) answers on screen.", 26, (220, 220, 220), False),
+                    ("A second Mac can join: each person's lip-read messages pop up on the other's screen. "
+                     "Here the reel guy's 'hey Robert, what are you doing' arrives from across the room. "
+                     "Optional: replies read aloud into headphones.", 22, (170, 170, 170), False)], 4)
+    frames += chat_part()
     frames += card([("Measured, not claimed", 40, (255, 255, 255), True)] +
                    [(line, 20, (220, 220, 220), False) for line in res.get("lines", [])], 8, y=50)
     tmp = os.path.join(ROOT, "work", "demo_tmp.mp4")
